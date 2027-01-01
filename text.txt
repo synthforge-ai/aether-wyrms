@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AETHER WYRMS // ARCHIVE SEC-09</title>
+    <!-- Tailwind CSS for sleek glassmorphism HUD -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at 50% 45%, #0c1228 0%, #050711 55%, #020308 100%);
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        .font-display {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        /* Glassmorphism panels */
+        .glass-panel {
+            background: rgba(8, 12, 26, 0.58);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.16);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .hud-btn {
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            background: rgba(15, 23, 42, 0.45);
+        }
+        .hud-btn:hover {
+            border-color: rgba(56, 189, 248, 0.55);
+            background: rgba(14, 165, 233, 0.14);
+            color: #f8fafc;
+            box-shadow: 0 0 16px rgba(56, 189, 248, 0.18);
+        }
+        .hud-btn.active {
+            border-color: rgba(56, 189, 248, 0.85);
+            background: rgba(14, 165, 233, 0.24);
+            color: #e0f2fe;
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.28);
+        }
+        /* Custom Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(148, 163, 184, 0.22);
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        /* Subtle scanline overlay for Archive aesthetic */
+        .vignette-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 2;
+            background: radial-gradient(circle at center, transparent 58%, rgba(2, 4, 10, 0.72) 100%);
+        }
+    </style>
+</head>
+<body>
+    <!-- WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+    <div class="vignette-overlay"></div>
+
+    <!-- Top-Left Archive Lore Card -->
+    <div class="fixed top-4 left-4 sm:top-6 sm:left-6 z-10 w-[calc(100%-2rem)] max-w-xs sm:max-w-sm pointer-events-none">
+        <div class="glass-panel rounded-2xl p-4 sm:p-5 pointer-events-auto">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse shadow-[0_0_8px_#38bdf8]"></span>
+                    <span class="text-[10px] sm:text-xs font-mono tracking-[0.22em] text-sky-400/90 uppercase">
+                        ARCHIVE // SEC-09
+                    </span>
+                </div>
+                <span class="text-[10px] font-mono text-slate-400/80 border border-slate-600/40 rounded px-1.5 py-0.5">
+                    CLASS-IX
+                </span>
+            </div>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white mb-2">
+                AETHER WYRMS
+            </h1>
+            <p class="text-xs sm:text-[13px] leading-relaxed text-slate-300/85">
+                Pelagic apex organisms native to the upper thermosphere. Forged in obsidian-indigo bio-chitin, they vent pressurized ionized plasma through inter-plate seams while riding high-altitude magnetic currents.
+            </p>
+            <div class="mt-3 pt-3 border-t border-slate-700/45 flex items-center justify-between text-[10px] font-mono text-slate-400">
+                <span>MASS: <strong class="text-slate-200">42.8 METRIC TONS</strong></span>
+                <span id="fps-counter">60 FPS</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top-Right Status Badge (Desktop) -->
+    <div class="hidden sm:flex fixed top-6 right-6 z-10 items-center gap-2 glass-panel rounded-full px-3.5 py-1.5 text-[11px] font-mono text-slate-300">
+        <span class="text-sky-400">DRAG</span> TO ORBIT
+        <span class="text-slate-600">|</span>
+        <span class="text-sky-400">SCROLL</span> TO ZOOM
+    </div>
+
+    <!-- Bottom Client-Ready Controls HUD -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 w-[calc(100%-1.5rem)] max-w-2xl">
+        <div class="glass-panel rounded-2xl p-2.5 sm:p-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
+            
+            <!-- Camera Preset Buttons -->
+            <div class="flex items-center flex-wrap justify-center gap-1.5 w-full sm:w-auto">
+                <button data-cam="orbit" class="hud-btn active rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] font-medium text-slate-200">
+                    Orbit
+                </button>
+                <button data-cam="head" class="hud-btn rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] font-medium text-slate-200">
+                    Follow Head
+                </button>
+                <button data-cam="side" class="hud-btn rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] font-medium text-slate-200">
+                    Profile
+                </button>
+                <button data-cam="reset" class="hud-btn rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] font-medium text-slate-200">
+                    Reset
+                </button>
+            </div>
+
+            <!-- Divider -->
+            <div class="hidden sm:block w-px h-6 bg-slate-700/60"></div>
+
+            <!-- Playback & Time Scale Controls -->
+            <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                <div class="flex items-center gap-2 min-w-[130px] sm:min-w-[140px]">
+                    <span class="text-[10px] font-mono text-slate-400 uppercase whitespace-nowrap">Speed</span>
+                    <input id="speed-slider" type="range" min="0.15" max="1.6" step="0.05" value="1.0">
+                    <span id="speed-label" class="text-[10px] font-mono text-sky-300 w-7 text-right">1.0x</span>
+                </div>
+                <button id="pause-btn" class="hud-btn rounded-xl px-3 py-1.5 text-[11px] font-semibold tracking-wide text-sky-300 min-w-[72px]">
+                    PAUSE
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        /**
+         * AETHER WYRMS // SEC-09
+         * High-craft 3D procedural dragon simulation focusing on organic mass,
+         * obsidian-indigo PBR contrast, damped spine follow-through, and heavy wing kinematics.
+         */
+
+        // ============================================================
+        // 1. GLOBAL STATE & CONFIGURATION
+        // ============================================================
+        const CONFIG = {
+            segmentCount: 38,          // High segment count for smooth serpentine curvature
+            segmentSpacing: 0.72,      // Base distance between spine joints
+            maxBendAngle: 0.31,        // Radians (~17.7 deg) clamped to stop kinking/clipping
+            wingAttachIndex: 6,        // Heavy chest/shoulder girdle index
+            flightRadiusX: 16,
+            flightRadiusY: 5.5,
+            flightRadiusZ: 14,
+            baseSpeed: 0.22
+        };
+
+        let scene, camera, renderer, controls, clock;
+        let isPaused = false;
+        let timeScale = 1.0;
+        let simTime = 0;
+        let camMode = 'orbit'; // 'orbit' | 'head' | 'side'
+
+        // Wyrm components
+        const spinePositions = [];
+        const spineQuaternions = [];
+        const spineMeshes = [];
+        const spineTargetPos = new THREE.Vector3();
+        let headGroup, leftWing, rightWing;
+        let wingTipL, wingTipR;
+        let starFieldNear, starFieldFar, wakeParticles;
+        let wakeData = [];
+        let rimLightFollow;
+
+        // Temporary math vectors/quats to avoid per-frame GC allocation
+        const tmpVecA = new THREE.Vector3();
+        const tmpVecB = new THREE.Vector3();
+        const tmpVecC = new THREE.Vector3();
+        const tmpUp = new THREE.Vector3(0, 1, 0);
+        const tmpForward = new THREE.Vector3();
+        const tmpRight = new THREE.Vector3();
+        const tmpLookMat = new THREE.Matrix4();
+        const tmpQuat = new THREE.Quaternion();
+        const tmpBankQuat = new THREE.Quaternion();
+        const targetCamPos = new THREE.Vector3();
+        const targetLookAt = new THREE.Vector3();
+
+        // FPS tracker
+        let frameCount = 0;
+        let lastFpsTime = performance.now();
+
+        // ============================================================
+        // 2. INITIALIZATION
+        // ============================================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene with deep atmospheric fog
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x040714, 0.0155);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 300);
+            camera.position.set(16, 8, 22);
+
+            // Renderer capped at DPR 2 for crisp yet locked 60fps performance
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // Orbit Controls with smooth damping
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.055;
+            controls.minDistance = 6;
+            controls.maxDistance = 60;
+            controls.target.set(0, 0, 0);
+
+            clock = new THREE.Clock();
+
+            setupLighting();
+            createAtmosphericEnvironment();
+            createAetherWyrm();
+            createWakeParticles();
+            setupHUDListeners();
+
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('keydown', onKeyDown);
+
+            // Start main loop
+            animate();
+        }
+
+        // ============================================================
+        // 3. PBR LIGHTING RIG (OBSIDIAN CONTRAST + CYAN RIM)
+        // ============================================================
+        function setupLighting() {
+            // Subtle deep indigo ambient fill so crevices stay dark
+            const ambient = new THREE.AmbientLight(0x111936, 0.9);
+            scene.add(ambient);
+
+            // Soft moonlight key from above-front
+            const keyLight = new THREE.DirectionalLight(0xcce4ff, 1.35);
+            keyLight.position.set(18, 28, 16);
+            scene.add(keyLight);
+
+            // Strong cool cyan rim light for dramatic silhouette separation
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 2.2);
+            rimLight.position.set(-22, 8, -20);
+            scene.add(rimLight);
+
+            // Subtle deep violet under-fill
+            const underFill = new THREE.DirectionalLight(0x312e81, 0.85);
+            underFill.position.set(0, -18, 10);
+            scene.add(underFill);
+
+            // Dynamic local point light that follows the wyrm's chest glow
+            rimLightFollow = new THREE.PointLight(0x38bdf8, 2.8, 22);
+            scene.add(rimLightFollow);
+        }
+
+        // ============================================================
+        // 4. MULTI-DEPTH PARALLAX STARFIELD & ATMOSPHERE
+        // ============================================================
+        function createAtmosphericEnvironment() {
+            const createStars = (count, radius, size, color, opacity) => {
+                const geo = new THREE.BufferGeometry();
+                const pos = new Float32Array(count * 3);
+                for (let i = 0; i < count; i++) {
+                    const r = radius * (0.4 + Math.random() * 0.6);
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos(2 * Math.random() - 1);
+                    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                    pos[i * 3 + 1] = r * Math.cos(phi);
+                    pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+                }
+                geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                const mat = new THREE.PointsMaterial({
+                    color,
+                    size,
+                    transparent: true,
+                    opacity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                return new THREE.Points(geo, mat);
+            };
+
+            starFieldFar = createStars(1600, 140, 0.35, 0x94a3b8, 0.55);
+            starFieldNear = createStars(420, 58, 0.22, 0x38bdf8, 0.38);
+            scene.add(starFieldFar, starFieldNear);
+        }
+
+        // ============================================================
+        // 5. PROCEDURAL ANATOMICAL DRAGON (HEAD, ARMOR, WINGS, TAIL)
+        // ============================================================
+        function createAetherWyrm() {
+            // Obsidian-indigo metallic PBR armor material
+            const armorMat = new THREE.MeshStandardMaterial({
+                color: 0x0f162d,
+                metalness: 0.78,
+                roughness: 0.28,
+                envMapIntensity: 1.2
+            });
+
+            // Darker matte under-belly / seam material for AO depth
+            const seamMat = new THREE.MeshStandardMaterial({
+                color: 0x070a15,
+                metalness: 0.35,
+                roughness: 0.68
+            });
+
+            // Confined cyan emissive energy vents (no blown-out whole body glow)
+            const glowVentMat = new THREE.MeshStandardMaterial({
+                color: 0x7dd3fc,
+                emissive: 0x0ea5e9,
+                emissiveIntensity: 2.4,
+                roughness: 0.2,
+                metalness: 0.1
+            });
+
+            // Subtle translucent dark wing membrane
+            const membraneMat = new THREE.MeshStandardMaterial({
+                color: 0x0b1530,
+                emissive: 0x082f49,
+                emissiveIntensity: 0.45,
+                roughness: 0.45,
+                metalness: 0.25,
+                transparent: true,
+                opacity: 0.82,
+                side: THREE.DoubleSide
+            });
+
+            // Helper: Anatomical radius taper from heavy chest to whip-like tail
+            const getRadiusAt = (t) => {
+                // t = 0 (head neck) -> 1 (tail tip)
+                if (t < 0.18) {
+                    // Broadens into heavy shoulder/chest girdle
+                    return 0.68 + Math.sin((t / 0.18) * Math.PI * 0.5) * 0.58;
+                }
+                // Smooth muscular taper toward waist and long tail
+                const u = (t - 0.18) / 0.82;
+                return Math.max(0.08, 1.26 * Math.pow(1 - u, 1.38));
+            };
+
+            // Initialize spine transform chain
+            for (let i = 0; i < CONFIG.segmentCount; i++) {
+                const initPos = new THREE.Vector3(0, 0, -i * CONFIG.segmentSpacing);
+                spinePositions.push(initPos.clone());
+                spineQuaternions.push(new THREE.Quaternion());
+            }
+
+            // Build Head Group (Sculpted snout, jaw, brow ridges, horns, glowing slit eyes)
+            headGroup = new THREE.Group();
+
+            // Main cranium
+            const skullGeo = new THREE.BoxGeometry(1.15, 0.72, 1.45);
+            const skull = new THREE.Mesh(skullGeo, armorMat);
+            skull.position.set(0, 0.12, 0.3);
+            headGroup.add(skull);
+
+            // Tapered upper snout
+            const snoutGeo = new THREE.ConeGeometry(0.68, 1.85, 6);
+            snoutGeo.rotateX(Math.PI / 2);
+            const snout = new THREE.Mesh(snoutGeo, armorMat);
+            snout.position.set(0, 0.04, 1.6);
+            snout.scale.set(1.0, 0.62, 1.0);
+            headGroup.add(snout);
+
+            // Lower jaw slightly hinged
+            const jawGeo = new THREE.BoxGeometry(0.84, 0.28, 1.75);
+            const jaw = new THREE.Mesh(jawGeo, seamMat);
+            jaw.position.set(0, -0.32, 0.95);
+            jaw.rotation.x = 0.08;
+            headGroup.add(jaw);
+
+            // Glowing slit eyes tucked under brow ridges
+            const eyeGeo = new THREE.BoxGeometry(0.14, 0.1, 0.32);
+            const eyeL = new THREE.Mesh(eyeGeo, glowVentMat);
+            eyeL.position.set(0.54, 0.16, 0.86);
+            eyeL.rotation.y = 0.22;
+            const eyeR = eyeL.clone();
+            eyeR.position.x = -0.54;
+            eyeR.rotation.y = -0.22;
+            headGroup.add(eyeL, eyeR);
+
+            // Aggressive obsidian horns sweeping back
+            const hornGeo = new THREE.ConeGeometry(0.14, 2.3, 6);
+            hornGeo.rotateX(-Math.PI * 0.42);
+            const hornL = new THREE.Mesh(hornGeo, armorMat);
+            hornL.position.set(0.46, 0.65, -0.6);
+            hornL.rotation.z = -0.25;
+            hornL.rotation.y = 0.18;
+            const hornR = hornL.clone();
+            hornR.position.x = -0.46;
+            hornR.rotation.z = 0.25;
+            hornR.rotation.y = -0.18;
+            headGroup.add(hornL, hornR);
+
+            scene.add(headGroup);
+
+            // Build Body & Tail Segments with Overlapping Dorsal Armor Plates
+            for (let i = 0; i < CONFIG.segmentCount; i++) {
+                const t = i / (CONFIG.segmentCount - 1);
+                const r = getRadiusAt(t);
+                const segGroup = new THREE.Group();
+
+                // Core muscular body cylinder/sphere hybrid
+                const coreGeo = new THREE.SphereGeometry(r, 14, 12);
+                coreGeo.scale(1.0, 0.88, 1.38);
+                const coreMesh = new THREE.Mesh(coreGeo, seamMat);
+                segGroup.add(coreMesh);
+
+                // Overlapping obsidian dorsal armor plate
+                const plateGeo = new THREE.BoxGeometry(r * 1.55, r * 0.55, r * 1.45);
+                const plate = new THREE.Mesh(plateGeo, armorMat);
+                plate.position.set(0, r * 0.48, -r * 0.12);
+                plate.rotation.x = 0.18;
+                segGroup.add(plate);
+
+                // Dorsal spine fin (larger over back, tapering gracefully to tail)
+                const spineHeight = (0.35 + Math.sin(t * Math.PI) * 0.85) * Math.max(0.25, 1 - t * 0.65);
+                const spineGeo = new THREE.ConeGeometry(r * 0.22, spineHeight, 4);
+                spineGeo.rotateX(-0.35);
+                const spine = new THREE.Mesh(spineGeo, armorMat);
+                spine.position.set(0, r * 0.82 + spineHeight * 0.3, -r * 0.2);
+                segGroup.add(spine);
+
+                // Narrow glowing cyan energy vents tucked between armor seams
+                if (i % 2 === 0 && t < 0.85) {
+                    const ventGeo = new THREE.BoxGeometry(r * 1.66, r * 0.1, r * 0.18);
+                    const vent = new THREE.Mesh(ventGeo, glowVentMat);
+                    vent.position.set(0, r * 0.18, r * 0.25);
+                    segGroup.add(vent);
+                }
+
+                // Wide tail-tip blade/fluke at the very end for steering mass
+                if (i === CONFIG.segmentCount - 1) {
+                    const flukeGeo = new THREE.ConeGeometry(0.95, 2.8, 4);
+                    flukeGeo.rotateX(-Math.PI / 2);
+                    flukeGeo.scale(1.6, 0.12, 1.0);
+                    const fluke = new THREE.Mesh(flukeGeo, armorMat);
+                    fluke.position.set(0, 0, -1.2);
+                    segGroup.add(fluke);
+                }
+
+                segGroup.userData = { baseRadius: r, t };
+                scene.add(segGroup);
+                spineMeshes.push(segGroup);
+            }
+
+            // Build Articulated Heavy Dragon Wings with Secondary Tip Flex
+            const buildWing = (side) => {
+                const shoulderPivot = new THREE.Group();
+                const sparLength = 6.2;
+
+                // Inner leading bone/spar
+                const innerSparGeo = new THREE.BoxGeometry(sparLength, 0.36, 0.42);
+                const innerSpar = new THREE.Mesh(innerSparGeo, armorMat);
+                innerSpar.position.set(side * (sparLength / 2), 0, 0);
+                shoulderPivot.add(innerSpar);
+
+                // Glowing cyan vein along inner spar
+                const innerVeinGeo = new THREE.BoxGeometry(sparLength * 0.92, 0.08, 0.12);
+                const innerVein = new THREE.Mesh(innerVeinGeo, glowVentMat);
+                innerVein.position.set(side * (sparLength / 2), -0.16, 0.18);
+                shoulderPivot.add(innerVein);
+
+                // Inner wing membrane (custom triangle shape)
+                const innerMemShape = new THREE.Shape();
+                innerMemShape.moveTo(0, 0);
+                innerMemShape.lineTo(side * sparLength, 0.2);
+                innerMemShape.lineTo(side * sparLength * 0.82, -4.6);
+                innerMemShape.lineTo(side * 0.4, -3.9);
+                innerMemShape.closePath();
+
+                const innerMemGeo = new THREE.ShapeGeometry(innerMemShape);
+                innerMemGeo.rotateX(Math.PI / 2);
+                const innerMem = new THREE.Mesh(innerMemGeo, membraneMat);
+                innerMem.position.set(0, -0.05, 0);
+                shoulderPivot.add(innerMem);
+
+                // Outer articulated wingtip pivot (lags behind shoulder for heavy flex!)
+                const tipPivot = new THREE.Group();
+                tipPivot.position.set(side * sparLength, 0, 0);
+
+                const outerLength = 6.8;
+                const outerSparGeo = new THREE.BoxGeometry(outerLength, 0.22, 0.28);
+                const outerSpar = new THREE.Mesh(outerSparGeo, armorMat);
+                outerSpar.position.set(side * (outerLength / 2), 0, 0);
+                tipPivot.add(outerSpar);
+
+                const outerMemShape = new THREE.Shape();
+                outerMemShape.moveTo(0, 0.15);
+                outerMemShape.lineTo(side * outerLength, -0.6);
+                outerMemShape.lineTo(side * outerLength * 0.55, -5.2);
+                outerMemShape.lineTo(side * -0.9, -4.5);
+                outerMemShape.closePath();
+
+                const outerMemGeo = new THREE.ShapeGeometry(outerMemShape);
+                outerMemGeo.rotateX(Math.PI / 2);
+                const outerMem = new THREE.Mesh(outerMemGeo, membraneMat);
+                outerMem.position.set(0, -0.04, 0);
+                tipPivot.add(outerMem);
+
+                // Wing finger veins (glowing cyan ribs)
+                for (let f = 1; f <= 3; f++) {
+                    const ribGeo = new THREE.BoxGeometry(0.08, 0.06, 3.2 + f * 0.55);
+                    const rib = new THREE.Mesh(ribGeo, glowVentMat);
+                    rib.position.set(side * f * 1.45, -0.05, -(1.6 + f * 0.25));
+                    rib.rotation.y = side * (0.28 * f);
+                    tipPivot.add(rib);
+                }
+
+                shoulderPivot.add(tipPivot);
+                shoulderPivot.position.set(side * 0.95, 0.35, 0.1);
+                return { shoulderPivot, tipPivot };
+            };
+
+            const wL = buildWing(1);
+            const wR = buildWing(-1);
+            leftWing = wL.shoulderPivot;
+            wingTipL = wL.tipPivot;
+            rightWing = wR.shoulderPivot;
+            wingTipR = wR.tipPivot;
+
+            // Attach wings directly to the heavy shoulder girdle segment
+            spineMeshes[CONFIG.wingAttachIndex].add(leftWing);
+            spineMeshes[CONFIG.wingAttachIndex].add(rightWing);
+        }
+
+        // ============================================================
+        // 6. TRAILING ENERGY WISPS / ATMOSPHERIC WAKE
+        // ============================================================
+        function createWakeParticles() {
+            const count = 90;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                wakeData.push({
+                    pos: new THREE.Vector3(),
+                    vel: new THREE.Vector3(),
+                    life: Math.random()
+                });
+                positions[i * 3] = 0;
+                positions[i * 3 + 1] = -999;
+                positions[i * 3 + 2] = 0;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0x7dd3fc,
+                size: 0.28,
+                transparent: true,
+                opacity: 0.55,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            wakeParticles = new THREE.Points(geo, mat);
+            scene.add(wakeParticles);
+        }
+
+        // ============================================================
+        // 7. ORGANIC HEAD-LED SPINE & HEAVY WING KINEMATICS
+        // ============================================================
+        function updateWyrmPhysics(dt) {
+            const t = simTime * CONFIG.baseSpeed;
+
+            // Smooth drifting 3D figure-8 / orbital curve for the head to lead
+            spineTargetPos.set(
+                Math.sin(t * 1.1) * CONFIG.flightRadiusX + Math.sin(t * 0.43) * 3.5,
+                Math.sin(t * 1.7) * CONFIG.flightRadiusY + Math.cos(t * 0.7) * 2.1,
+                Math.cos(t * 0.9) * CONFIG.flightRadiusZ + Math.cos(t * 0.37) * 3.0
+            );
+
+            // Asymmetric heavy wingbeat cycle (forceful downstroke, faster tucked recovery)
+            const wingPhase = simTime * 1.85;
+            const rawSin = Math.sin(wingPhase);
+            // Warp sine wave for realistic weight: slow power downstroke, quick upstroke
+            const flapAngle = rawSin > 0 ? Math.pow(rawSin, 0.72) * 0.68 : -Math.pow(-rawSin, 1.15) * 0.52;
+            // Subtle torso counter-heave driven by wing lift
+            const heaveOffset = Math.sin(wingPhase - 0.35) * 0.55;
+            spineTargetPos.y += heaveOffset;
+
+            // Lead the head smoothly toward the target path with heavy inertia
+            const headPos = spinePositions[0];
+            tmpVecA.subVectors(spineTargetPos, headPos);
+            headPos.addScaledVector(tmpVecA, Math.min(1, dt * 3.2));
+
+            // Head orientation looking slightly ahead along the velocity vector
+            if (tmpVecA.lengthSq() > 0.0001) {
+                tmpForward.copy(tmpVecA).normalize();
+                tmpLookMat.lookAt(headPos, tmpVecB.copy(headPos).add(tmpForward), tmpUp);
+                tmpQuat.setFromRotationMatrix(tmpLookMat);
+                // Invert lookAt because Three.js geometries face +Z
+                tmpQuat.multiply(new THREE.Quaternion().setFromAxisAngle(tmpUp, Math.PI));
+                spineQuaternions[0].slerp(tmpQuat, Math.min(1, dt * 4.5));
+            }
+
+            // Update head mesh
+            headGroup.position.copy(headPos);
+            headGroup.quaternion.copy(spineQuaternions[0]);
+
+            // Mass-weighted follow-through chain for every body & tail segment
+            for (let i = 1; i < CONFIG.segmentCount; i++) {
+                const segRatio = i / (CONFIG.segmentCount - 1);
+                const prevPos = spinePositions[i - 1];
+                const currPos = spinePositions[i];
+
+                // Progressive wave amplitude: heavy/steady chest -> whip-like tail
+                const waveAmp = 0.02 + Math.pow(segRatio, 1.75) * 0.38;
+                const sway = Math.sin(simTime * 2.8 - i * 0.36) * waveAmp;
+
+                // Direction from current segment to previous segment
+                tmpVecA.subVectors(prevPos, currPos);
+                const dist = tmpVecA.length();
+                if (dist > 0.0001) {
+                    tmpForward.copy(tmpVecA).normalize();
+
+                    // Compute right vector for lateral whip sway
+                    tmpRight.crossVectors(tmpForward, tmpUp).normalize();
+                    currPos.copy(prevPos).addScaledVector(tmpForward, -CONFIG.segmentSpacing);
+                    currPos.addScaledVector(tmpRight, sway * dt * 12);
+
+                    // Compute target quaternion facing the previous segment
+                    tmpLookMat.lookAt(prevPos, currPos, tmpUp);
+                    tmpQuat.setFromRotationMatrix(tmpLookMat);
+
+                    // Compute turn curvature to bank & roll realistically into curves
+                    const prevQuat = spineQuaternions[i - 1];
+                    const turnAngle = prevQuat.angleTo(tmpQuat);
+                    const bankSign = tmpRight.y >= 0 ? 1 : -1;
+                    const bankRoll = Math.min(0.45, turnAngle * 2.2) * bankSign * (1 - segRatio * 0.4);
+                    tmpBankQuat.setFromAxisAngle(tmpVecC.set(0, 0, 1), bankRoll);
+                    tmpQuat.multiply(tmpBankQuat);
+
+                    // Clamp max bend angle and slerp smoothly to avoid robotic kinking
+                    const followStiffness = THREE.MathUtils.lerp(11.0, 5.5, segRatio);
+                    spineQuaternions[i].slerp(tmpQuat, Math.min(1, dt * followStiffness));
+                }
+
+                const mesh = spineMeshes[i];
+                mesh.position.copy(currPos);
+                mesh.quaternion.copy(spineQuaternions[i]);
+
+                // Subtle chest breathing expansion on front torso
+                if (i >= 4 && i <= 10) {
+                    const breath = 1.0 + Math.sin(simTime * 1.4 - i * 0.25) * 0.045;
+                    mesh.scale.set(breath, breath, 1.0);
+                }
+            }
+
+            // Apply heavy wing flapping with lagging outer wingtip flex
+            const tipLagSin = Math.sin(wingPhase - 0.72);
+            const tipFlex = tipLagSin * 0.58;
+
+            leftWing.rotation.z = flapAngle;
+            leftWing.rotation.x = -0.18 + Math.cos(wingPhase) * 0.14;
+            wingTipL.rotation.z = tipFlex - flapAngle * 0.28;
+
+            rightWing.rotation.z = -flapAngle;
+            rightWing.rotation.x = -0.18 + Math.cos(wingPhase) * 0.14;
+            wingTipR.rotation.z = -tipFlex + flapAngle * 0.28;
+
+            // Dynamic cyan point light follows chest energy vents
+            rimLightFollow.position.copy(spinePositions[CONFIG.wingAttachIndex]).add(tmpVecC.set(0, 1.5, 0));
+
+            // Update wake particles streaming from the tail and wingtips
+            const posAttr = wakeParticles.geometry.attributes.position;
+            const spawnSource = spinePositions[CONFIG.segmentCount - 4];
+            for (let i = 0; i < wakeData.length; i++) {
+                const p = wakeData[i];
+                p.life += dt * 0.45;
+                if (p.life >= 1.0) {
+                    p.life = 0;
+                    p.pos.copy(spawnSource).add(
+                        tmpVecC.set(
+                            (Math.random() - 0.5) * 1.6,
+                            (Math.random() - 0.5) * 1.2,
+                            (Math.random() - 0.5) * 1.6
+                        )
+                    );
+                    p.vel.set(
+                        (Math.random() - 0.5) * 0.8,
+                        (Math.random() - 0.5) * 0.6 + 0.2,
+                        (Math.random() - 0.5) * 0.8
+                    );
+                } else {
+                    p.pos.addScaledVector(p.vel, dt);
+                }
+                posAttr.setXYZ(i, p.pos.x, p.pos.y, p.pos.z);
+            }
+            posAttr.needsUpdate = true;
+        }
+
+        // ============================================================
+        // 8. CAMERA PRESETS & MAIN ANIMATION LOOP
+        // ============================================================
+        function updateCamera(dt) {
+            if (camMode === 'head') {
+                const head = spinePositions[0];
+                tmpVecA.set(0, 3.2, -9.5).applyQuaternion(spineQuaternions[0]).add(head);
+                targetCamPos.copy(tmpVecA);
+                targetLookAt.copy(head);
+                camera.position.lerp(targetCamPos, Math.min(1, dt * 3.5));
+                controls.target.lerp(targetLookAt, Math.min(1, dt * 5.0));
+            } else if (camMode === 'side') {
+                const chest = spinePositions[CONFIG.wingAttachIndex];
+                targetCamPos.set(chest.x + 18, chest.y + 3.5, chest.z + 10);
+                camera.position.lerp(targetCamPos, Math.min(1, dt * 3.0));
+                controls.target.lerp(chest, Math.min(1, dt * 4.5));
+            } else {
+                // Smoothly keep OrbitControls centered near the dragon's body mass
+                controls.target.lerp(spinePositions[8], Math.min(1, dt * 1.6));
+            }
+            controls.update();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const rawDt = Math.min(clock.getDelta(), 0.05);
+
+            if (!isPaused) {
+                const dt = rawDt * timeScale;
+                simTime += dt;
+                updateWyrmPhysics(dt);
+
+                // Subtle parallax drift in starfields
+                starFieldFar.rotation.y += dt * 0.004;
+                starFieldNear.rotation.y += dt * 0.012;
+            }
+
+            updateCamera(rawDt);
+            renderer.render(scene, camera);
+
+            // Update FPS readout every ~0.5s
+            frameCount++;
+            const now = performance.now();
+            if (now - lastFpsTime >= 500) {
+                const fps = Math.round((frameCount * 1000) / (now - lastFpsTime));
+                document.getElementById('fps-counter').textContent = `${fps} FPS`;
+                frameCount = 0;
+                lastFpsTime = now;
+            }
+        }
+
+        // ============================================================
+        // 9. HUD INTERACTIONS & RESIZE HANDLING
+        // ============================================================
+        function setupHUDListeners() {
+            // Camera preset buttons
+            const camButtons = document.querySelectorAll('[data-cam]');
+            camButtons.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.getAttribute('data-cam');
+                    if (mode === 'reset') {
+                        camMode = 'orbit';
+                        camera.position.set(16, 8, 22);
+                        controls.target.copy(spinePositions[8]);
+                        camButtons.forEach((b) => b.classList.toggle('active', b.getAttribute('data-cam') === 'orbit'));
+                    } else {
+                        camMode = mode;
+                        camButtons.forEach((b) => b.classList.toggle('active', b === btn));
+                    }
+                });
+            });
+
+            // Pause / Resume button
+            const pauseBtn = document.getElementById('pause-btn');
+            pauseBtn.addEventListener('click', () => {
+                isPaused = !isPaused;
+                pauseBtn.textContent = isPaused ? 'RESUME' : 'PAUSE';
+                pauseBtn.classList.toggle('active', isPaused);
+            });
+
+            // Speed / Slow-Mo slider
+            const speedSlider = document.getElementById('speed-slider');
+            const speedLabel = document.getElementById('speed-label');
+            speedSlider.addEventListener('input', (e) => {
+                timeScale = parseFloat(e.target.value);
+                speedLabel.textContent = `${timeScale.toFixed(1)}x`;
+            });
+        }
+
+        function onKeyDown(e) {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                document.getElementById('pause-btn').click();
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Launch experience on window load
+        window.onload = init;
+    </script>
+</body>
+</html>
